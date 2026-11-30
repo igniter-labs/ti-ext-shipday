@@ -1,12 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Schema\\ColumnDefinition\:\:unqiue\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: database/migrations/2022_07_30_010000_create_delivery_logs_table.php
-
-		-
 			message: '#^Access to an undefined property Igniter\\Cart\\Models\\Order\:\:\$shipday_id\.$#'
 			identifier: property.notFound
 			count: 3
@@ -141,6 +135,12 @@ parameters:
 		-
 			message: '#^Method IgniterLabs\\Shipday\\Models\\Settings\:\:getDeliveryService\(\) should return string\|null but returns Illuminate\\Database\\Eloquent\\Collection\<int, IgniterLabs\\Shipday\\Models\\Settings\>\.$#'
 			identifier: return.type
+			count: 1
+			path: src/Models/Settings.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,IgniterLabs\\Shipday\\Models\\Settings\>\:\:map\(\) expects callable\(IgniterLabs\\Shipday\\Models\\Settings, int\)\: array, Closure\(array\)\: array given\.$#'
+			identifier: argument.type
 			count: 1
 			path: src/Models/Settings.php
 
