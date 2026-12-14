@@ -26,6 +26,9 @@ class Settings extends Model
     // Reference to field configuration
     public $settingsFieldsConfig = 'settings';
 
+    /** The on-demand services list is cached per API key, so changing the key reads it again */
+    public const string DELIVERY_SERVICES_CACHE_KEY = 'igniterlabs.shipday.on_demand_services';
+
     protected static $apiKey;
 
     public static function isConnected(): bool
@@ -120,6 +123,20 @@ class Settings extends Model
 
     public static function getDeliveryServiceOptions(): array
     {
-        return resolve(Client::class)->getOnDemandServices();
+        if (!$apiKey = (string)self::getApiKey()) {
+            return [];
+        }
+
+        $cacheKey = self::DELIVERY_SERVICES_CACHE_KEY.'.'.md5($apiKey);
+        if (is_array($services = cache()->get($cacheKey))) {
+            return $services;
+        }
+
+        // An empty list (none offered, or the request failed) is not cached, so it is asked for again
+        if ($services = resolve(Client::class)->getOnDemandServices()) {
+            cache()->put($cacheKey, $services, now()->addMinutes(10));
+        }
+
+        return $services;
     }
 }

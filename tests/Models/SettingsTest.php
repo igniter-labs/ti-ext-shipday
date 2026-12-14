@@ -125,3 +125,34 @@ it('accepts every on-demand option the settings form offers', function(): void {
         expect($validator->passes())->toBeTrue();
     }
 });
+
+it('caches the delivery service options for the API key', function(): void {
+    Settings::set(['api_key' => 'test-key']);
+    Http::fake([
+        'https://api.shipday.com/on-demand/services' => Http::sequence()
+            ->push([['name' => 'DoorDash']])
+            ->push([['name' => 'Uber']]),
+    ]);
+
+    expect(Settings::getDeliveryServiceOptions())->toBe(['DoorDash' => 'DoorDash'])
+        ->and(Settings::getDeliveryServiceOptions())->toBe(['DoorDash' => 'DoorDash']);
+    Http::assertSentCount(1);
+
+    // Another API key reads the list again
+    Settings::set(['api_key' => 'other-key']);
+
+    expect(Settings::getDeliveryServiceOptions())->toBe(['Uber' => 'Uber']);
+    Http::assertSentCount(2);
+});
+
+it('does not cache an empty delivery service list', function(): void {
+    Settings::set(['api_key' => 'test-key']);
+    Http::fake([
+        'https://api.shipday.com/on-demand/services' => Http::sequence()
+            ->push([])
+            ->push([['name' => 'DoorDash']]),
+    ]);
+
+    expect(Settings::getDeliveryServiceOptions())->toBe([])
+        ->and(Settings::getDeliveryServiceOptions())->toBe(['DoorDash' => 'DoorDash']);
+});
