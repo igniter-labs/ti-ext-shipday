@@ -108,3 +108,20 @@ it('gets delivery service options', function(): void {
         ->and($options)->toHaveKey('DoorDash')
         ->and($options['DoorDash'])->toBe('DoorDash');
 });
+
+it('accepts every on-demand option the settings form offers', function(): void {
+    // Loading the form config asks Shipday for its services, keep that off the network
+    Http::fake();
+    $config = require __DIR__.'/../../resources/models/settings.php';
+    $rules = $config['form']['rules'];
+
+    foreach (array_keys($config['form']['fields']['on_demand_type_option']['options']) as $option) {
+        $validator = validator([
+            'delivery_type' => 'on_demand',
+            'on_demand_type_option' => $option,
+            'delivery_service' => 'DoorDash',
+        ], array_only($rules, ['delivery_type', 'on_demand_type_option', 'delivery_service']));
+
+        expect($validator->passes())->toBeTrue();
+    }
+});
