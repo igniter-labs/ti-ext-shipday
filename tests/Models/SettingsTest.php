@@ -156,3 +156,11 @@ it('does not cache an empty delivery service list', function(): void {
     expect(Settings::getDeliveryServiceOptions())->toBe([])
         ->and(Settings::getDeliveryServiceOptions())->toBe(['DoorDash' => 'DoorDash']);
 });
+
+it('offers no delivery services without an API key', function(): void {
+    Settings::set(['api_key' => null]);
+    Http::fake();
+
+    expect(Settings::getDeliveryServiceOptions())->toBe([]);
+    Http::assertNothingSent();
+});
