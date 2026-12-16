@@ -108,3 +108,59 @@ it('gets delivery service options', function(): void {
         ->and($options)->toHaveKey('DoorDash')
         ->and($options['DoorDash'])->toBe('DoorDash');
 });
+
+it('accepts every on-demand option the settings form offers', function(): void {
+    // Loading the form config asks Shipday for its services, keep that off the network
+    Http::fake();
+    $config = require __DIR__.'/../../resources/models/settings.php';
+    $rules = $config['form']['rules'];
+
+    foreach (array_keys($config['form']['fields']['on_demand_type_option']['options']) as $option) {
+        $validator = validator([
+            'delivery_type' => 'on_demand',
+            'on_demand_type_option' => $option,
+            'delivery_service' => 'DoorDash',
+        ], array_only($rules, ['delivery_type', 'on_demand_type_option', 'delivery_service']));
+
+        expect($validator->passes())->toBeTrue();
+    }
+});
+
+it('caches the delivery service options for the API key', function(): void {
+    Settings::set(['api_key' => 'test-key']);
+    Http::fake([
+        'https://api.shipday.com/on-demand/services' => Http::sequence()
+            ->push([['name' => 'DoorDash']])
+            ->push([['name' => 'Uber']]),
+    ]);
+
+    expect(Settings::getDeliveryServiceOptions())->toBe(['DoorDash' => 'DoorDash'])
+        ->and(Settings::getDeliveryServiceOptions())->toBe(['DoorDash' => 'DoorDash']);
+    Http::assertSentCount(1);
+
+    // Another API key reads the list again
+    Settings::set(['api_key' => 'other-key']);
+
+    expect(Settings::getDeliveryServiceOptions())->toBe(['Uber' => 'Uber']);
+    Http::assertSentCount(2);
+});
+
+it('does not cache an empty delivery service list', function(): void {
+    Settings::set(['api_key' => 'test-key']);
+    Http::fake([
+        'https://api.shipday.com/on-demand/services' => Http::sequence()
+            ->push([])
+            ->push([['name' => 'DoorDash']]),
+    ]);
+
+    expect(Settings::getDeliveryServiceOptions())->toBe([])
+        ->and(Settings::getDeliveryServiceOptions())->toBe(['DoorDash' => 'DoorDash']);
+});
+
+it('offers no delivery services without an API key', function(): void {
+    Settings::set(['api_key' => null]);
+    Http::fake();
+
+    expect(Settings::getDeliveryServiceOptions())->toBe([]);
+    Http::assertNothingSent();
+});
