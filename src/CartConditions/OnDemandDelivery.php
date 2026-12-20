@@ -19,19 +19,43 @@ class OnDemandDelivery extends CartCondition
 
     protected float $deliveryCharge = 0;
 
-    protected static ?array $deliveryService = null;
+    /** Request attribute holding this request's quote, with the estimate it was made for. */
+    protected const string QUOTE_ATTRIBUTE = 'igniterlabs.shipday.delivery_service';
 
-    protected static bool $hasErrors = false;
+    /** Request attribute set once this request has shown a quote error. */
+    protected const string ERROR_ATTRIBUTE = 'igniterlabs.shipday.has_errors';
 
+    /**
+     * The delivery service quoted during this request. Kept on the request: a cart condition
+     * class lives as long as the process, which in long-running workers such as Octane serves
+     * many customers.
+     */
     public static function getDeliveryService(): ?array
     {
-        return static::$deliveryService ?: null;
+        return (request()->attributes->get(self::QUOTE_ATTRIBUTE)['service'] ?? null) ?: null;
     }
 
     public static function clearInternalCache(): void
     {
-        self::$hasErrors = false;
-        self::$deliveryService = null;
+        request()->attributes->remove(self::QUOTE_ATTRIBUTE);
+        request()->attributes->remove(self::ERROR_ATTRIBUTE);
+    }
+
+    /**
+     * The quote for the estimate, asking Shipday only when this request has no quote for it yet.
+     */
+    protected function quoteFor(array $estimateParams): ?array
+    {
+        $attributes = request()->attributes;
+        $key = md5((string)json_encode($estimateParams));
+        $quote = $attributes->get(self::QUOTE_ATTRIBUTE);
+
+        if (($quote['key'] ?? null) !== $key) {
+            $quote = ['key' => $key, 'service' => resolve(Client::class)->getAvailableService($estimateParams)];
+            $attributes->set(self::QUOTE_ATTRIBUTE, $quote);
+        }
+
+        return $quote['service'];
     }
 
     #[Override]
@@ -60,17 +84,16 @@ class OnDemandDelivery extends CartCondition
         }
 
         try {
-            $estimateParams = $this->prepareEstimateRequest();
-            static::$deliveryService ??= resolve(Client::class)->getAvailableService($estimateParams);
+            $deliveryService = $this->quoteFor($this->prepareEstimateRequest());
 
-            $this->deliveryCharge = static::$deliveryService['fee']
+            $this->deliveryCharge = $deliveryService['fee']
                 ?? Location::coveredArea()->deliveryAmount(Cart::subtotal());
         } catch (Exception $exception) {
-            if (!self::$hasErrors) {
+            if (!request()->attributes->get(self::ERROR_ATTRIBUTE)) {
                 flash()->alert($exception->getMessage())->now();
             }
 
-            self::$hasErrors = true;
+            request()->attributes->set(self::ERROR_ATTRIBUTE, true);
 
             return false;
         }
