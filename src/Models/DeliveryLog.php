@@ -7,6 +7,8 @@ namespace IgniterLabs\Shipday\Models;
 use Igniter\Cart\Models\Order;
 use Igniter\Flame\Database\Model;
 use Igniter\User\Models\User;
+use Illuminate\Database\Eloquent\Attributes\Appends;
+use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Support\Carbon;
 
 /**
@@ -24,18 +26,13 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
+#[Appends(['created_since', 'carrier_name'])]
+#[Unguarded]
 class DeliveryLog extends Model
 {
     public $table = 'igniterlabs_shipday_logs';
 
     public $timestamps = true;
-
-    protected $guarded = [];
-
-    protected $casts = [
-        'request_data' => 'array',
-        'response_data' => 'array',
-    ];
 
     public $relation = [
         'belongsTo' => [
@@ -43,8 +40,6 @@ class DeliveryLog extends Model
             'carrier' => [User::class, 'key' => 'carrier_id', 'otherKey' => 'shipday_id'],
         ],
     ];
-
-    protected $appends = ['created_since', 'carrier_name'];
 
     public static function logUpdate($model, array $response = [], array $request = []): static
     {
@@ -95,5 +90,13 @@ class DeliveryLog extends Model
     public function isCancelled(): bool
     {
         return $this->status === 'FAILED_DELIVERY';
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'request_data' => 'array',
+            'response_data' => 'array',
+        ];
     }
 }

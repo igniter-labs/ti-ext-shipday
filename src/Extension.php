@@ -9,7 +9,7 @@ use IgniterLabs\Shipday\CartConditions\OnDemandDelivery;
 use IgniterLabs\Shipday\Classes\Client;
 use IgniterLabs\Shipday\Classes\EventRegistry;
 use IgniterLabs\Shipday\Models\Settings;
-use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Override;
 
 /**
@@ -27,7 +27,7 @@ class Extension extends BaseExtension
     {
         resolve(EventRegistry::class)->boot();
 
-        VerifyCsrfToken::except([
+        PreventRequestForgery::except([
             'shipday/webhook/*',
         ]);
     }
