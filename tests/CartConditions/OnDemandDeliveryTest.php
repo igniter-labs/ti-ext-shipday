@@ -10,6 +10,7 @@ use Igniter\Local\Facades\Location;
 use Igniter\Local\Models\Location as LocationModel;
 use IgniterLabs\Shipday\CartConditions\OnDemandDelivery;
 use IgniterLabs\Shipday\Models\Settings;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function(): void {
@@ -226,3 +227,83 @@ it('clears internal cache', function(): void {
 
     expect(OnDemandDelivery::getDeliveryService())->toBeNull();
 });
+
+/** Sets the storefront up for an on-demand quote to the address held in $address. */
+function quoteToAddress(string &$address): void
+{
+    Settings::set([
+        'delivery_type' => 'on_demand',
+        'api_key' => 'test-key',
+        'on_demand_type_option' => 'auto_select_lowest_fee',
+    ]);
+
+    Location::shouldReceive('orderType')->andReturn(LocationModel::DELIVERY);
+    Location::shouldReceive('current')->andReturn(LocationModel::factory()->make());
+    Location::shouldReceive('userPosition')->andReturn(mock(\Igniter\Flame\Geolite\Model\Location::class, function($mock) use (&$address): void {
+        $mock->shouldReceive('isValid')->andReturn(true);
+        $mock->shouldReceive('getFormattedAddress')->andReturnUsing(function() use (&$address): string {
+            return $address;
+        });
+    }));
+    Location::shouldReceive('orderDateTime')->andReturn(now()->startOfMinute());
+}
+
+it('quotes each customer their own delivery', function(): void {
+    $address = '1 First St';
+    quoteToAddress($address);
+    Http::fakeSequence('https://api.shipday.com/on-demand/services/availability')
+        ->push([['name' => 'DoorDash', 'fee' => 3.50, 'error' => false]])
+        ->push([['name' => 'DoorDash', 'fee' => 9.00, 'error' => false]]);
+
+    $condition = new OnDemandDelivery;
+    expect($condition->beforeApply())->toBeTrue()
+        ->and($condition->getActions())->toBe([['value' => '+3.5']]);
+
+    // The cart applies conditions several times a request: one quote per estimate.
+    expect((new OnDemandDelivery)->beforeApply())->toBeTrue();
+    Http::assertSentCount(1);
+
+    // A later request, from another customer, in the same long-running worker.
+    app()->instance('request', Request::create('/checkout'));
+    $address = '99 Second Ave';
+
+    $condition = new OnDemandDelivery;
+    expect($condition->beforeApply())->toBeTrue()
+        ->and($condition->getActions())->toBe([['value' => '+9']])
+        ->and(OnDemandDelivery::getDeliveryService()['fee'])->toBe(9);
+    Http::assertSentCount(2);
+});
+
+it('quotes again within a request when the delivery address changes', function(): void {
+    $address = '1 First St';
+    quoteToAddress($address);
+    Http::fakeSequence('https://api.shipday.com/on-demand/services/availability')
+        ->push([['name' => 'DoorDash', 'fee' => 3.50, 'error' => false]])
+        ->push([['name' => 'DoorDash', 'fee' => 9.00, 'error' => false]]);
+
+    expect((new OnDemandDelivery)->beforeApply())->toBeTrue();
+
+    $address = '99 Second Ave';
+    $condition = new OnDemandDelivery;
+
+    expect($condition->beforeApply())->toBeTrue()
+        ->and($condition->getActions())->toBe([['value' => '+9']]);
+});
+
+it("starts each request without the previous request's error", function(): void {
+    $address = '1 First St';
+    quoteToAddress($address);
+    Http::fake(['https://api.shipday.com/on-demand/services/availability' => Http::response([], 500)]);
+
+    expect((new OnDemandDelivery)->beforeApply())->toBeFalse()
+        ->and(flash()->messages())->toHaveCount(1);
+    expect((new OnDemandDelivery)->beforeApply())->toBeFalse()
+        ->and(flash()->messages())->toHaveCount(1);
+
+    app()->instance('request', Request::create('/checkout'));
+    flash()->clear();
+
+    expect((new OnDemandDelivery)->beforeApply())->toBeFalse()
+        ->and(flash()->messages())->toHaveCount(1);
+});
+
