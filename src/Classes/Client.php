@@ -11,8 +11,6 @@ use Illuminate\Support\Facades\Http;
 
 class Client
 {
-    protected array $carriersCache = [];
-
     protected string $endpoint = 'https://api.shipday.com/';
 
     public function getOrder(int|string $uuid): ?array
@@ -134,11 +132,8 @@ class Client
 
     public function getCarrier($email)
     {
-        if (!$this->carriersCache) {
-            $this->carriersCache = $this->sendRequest('carriers', [], 'get');
-        }
-
-        return collect($this->carriersCache)->firstWhere('email', $email);
+        // Not kept between calls: a driver may have been created since, here or in Shipday
+        return collect($this->sendRequest('carriers', [], 'get'))->firstWhere('email', $email);
     }
 
     public function createCarrier(array $params): ?array
