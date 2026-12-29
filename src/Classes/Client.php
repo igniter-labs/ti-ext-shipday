@@ -152,7 +152,7 @@ class Client
             $http->acceptJson();
         }
 
-        $response = $http->$method($this->endpoint.$uri, $data);
+        $response = $http->{$method}($this->endpoint.$uri, $data);
 
         if (!$response->successful()) {
             throw new ClientException($response->json());
